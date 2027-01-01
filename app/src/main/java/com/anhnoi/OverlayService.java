@@ -1,0 +1,186 @@
+package com.anhnoi;
+import android.app.*;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.*;
+import android.os.IBinder;
+import android.view.*;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.content.SharedPreferences;
+import java.io.File;
+
+public class OverlayService extends Service {
+    static OverlayService instance;
+    private WindowManager wm;
+    private ImageView image;
+    private TextView giao, bien;
+    private Bitmap bitmap;
+    private View[] views;
+    private final String[] keys = {"", "g", "b"};
+    private final WindowManager.LayoutParams[] lps = new WindowManager.LayoutParams[3];
+
+    @Override public void onCreate() {
+        super.onCreate();
+        instance = this;
+        Notification.Builder n;
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager.class).createNotificationChannel(
+                    new NotificationChannel("o", "Chỉnh Mạng", NotificationManager.IMPORTANCE_LOW));
+            n = new Notification.Builder(this, "o");
+        } else n = new Notification.Builder(this);
+        startForeground(1, n
+                .setSmallIcon(android.R.drawable.ic_menu_gallery)
+                .setContentTitle("Chỉnh Mạng đang bật")
+                .setContentIntent(PendingIntent.getActivity(this, 0,
+                        new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                .build());
+        wm = getSystemService(WindowManager.class);
+        image = new ImageView(this);
+        giao = label("sans-serif", 0xFF505050);        // Roboto Regular 400
+        bien = label("sans-serif-medium", 0xFF292929); // Roboto Medium 500
+        views = new View[]{image, giao, bien};
+        for (int i = 0; i < 3; i++) add(i);
+        reload();
+        h.post(poll);
+    }
+    // Máy không có Trợ năng: dò ứng dụng đang mở bằng "Truy cập dữ liệu sử dụng"
+    private String usageNow;
+    private long lastQuery;
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable poll = new Runnable() {
+        public void run() {
+            try {
+                if (TouchService.instance == null && !getSharedPreferences("p", 0)
+                        .getStringSet("apps", java.util.Collections.emptySet()).isEmpty()) {
+                    android.app.usage.UsageStatsManager u = (android.app.usage.UsageStatsManager)
+                            getSystemService(Context.USAGE_STATS_SERVICE);
+                    long t = System.currentTimeMillis();
+                    android.app.usage.UsageEvents ev = u.queryEvents(
+                            lastQuery == 0 ? t - 6 * 3600000L : lastQuery - 1000, t);
+                    android.app.usage.UsageEvents.Event e = new android.app.usage.UsageEvents.Event();
+                    String last = usageNow;
+                    while (ev.hasNextEvent()) {
+                        ev.getNextEvent(e);
+                        if (e.getEventType() == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND)
+                            last = e.getPackageName();
+                    }
+                    lastQuery = t;
+                    if (last != null && !last.equals(usageNow)) { usageNow = last; refresh(); }
+                }
+            } catch (Exception ignored) {}
+            h.postDelayed(this, 1500);
+        }
+    };
+    private TextView label(String family, int color) {
+        TextView t = new TextView(this);
+        t.setTypeface(Typeface.create(family, Typeface.NORMAL));
+        t.setTextColor(color);
+        t.setBackgroundColor(Color.WHITE);
+        t.setAllCaps(true);
+        t.setPadding(16, 6, 16, 6);
+        return t;
+    }
+    private void add(int i) {
+        SharedPreferences p = getSharedPreferences("p", 0);
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2,
+                android.os.Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                        : WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = p.getInt(keys[i] + "x", 100);
+        lp.y = p.getInt(keys[i] + "y", 100 + i * 100);
+        lps[i] = lp;
+        views[i].setOnTouchListener(new View.OnTouchListener() {
+            float dx, dy;
+            public boolean onTouch(View v, MotionEvent e) {
+                if (p.getBoolean("lock", false)) return true;
+                if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                    dx = lp.x - e.getRawX(); dy = lp.y - e.getRawY();
+                } else if (e.getAction() == MotionEvent.ACTION_MOVE) {
+                    lp.x = (int) (dx + e.getRawX()); lp.y = (int) (dy + e.getRawY());
+                    wm.updateViewLayout(v, lp);
+                } else if (e.getAction() == MotionEvent.ACTION_UP) {
+                    p.edit().putInt(keys[i] + "x", lp.x).putInt(keys[i] + "y", lp.y).apply();
+                }
+                return true;
+            }
+        });
+        try { wm.addView(views[i], lp); } catch (Exception e) { /* chưa có quyền hiển thị */ }
+    }
+    void reload() {
+        String path = new File(getFilesDir(), "image").getPath();
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(path, o);
+        o.inSampleSize = 1;
+        while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 2048) o.inSampleSize *= 2;
+        o.inJustDecodeBounds = false;
+        bitmap = BitmapFactory.decodeFile(path, o);
+        image.setImageBitmap(bitmap);
+        refresh();
+    }
+    void refresh() {
+        SharedPreferences p = getSharedPreferences("p", 0);
+        boolean lock = p.getBoolean("lock", false);
+        TouchService host = TouchService.instance;
+        // Android 12+: chỉ cửa sổ trợ năng mới chạm xuyên được khi ảnh rõ 100%
+        boolean through = lock && (android.os.Build.VERSION.SDK_INT < 31 || host != null);
+        int type = host != null ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+                : android.os.Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+        if (type != lps[0].type) {
+            for (View v : views) try { wm.removeViewImmediate(v); } catch (Exception e) {}
+            wm = (host != null ? host : this).getSystemService(WindowManager.class);
+            for (int i = 0; i < 3; i++) {
+                lps[i].type = type;
+                lps[i].token = null;
+                try { wm.addView(views[i], lps[i]); } catch (Exception e) {}
+            }
+        }
+        giao.setText(p.getString("giao", ""));
+        bien.setText(p.getString("bien", ""));
+        giao.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15);
+        bien.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 18);
+        image.setVisibility(bitmap == null ? View.GONE : View.VISIBLE);
+        giao.setVisibility(giao.length() == 0 ? View.GONE : View.VISIBLE);
+        bien.setVisibility(bien.length() == 0 ? View.GONE : View.VISIBLE);
+        image.setImageAlpha(p.getInt("alpha", 100) * 255 / 100);
+        if (bitmap != null) {
+            lps[0].width = getResources().getDisplayMetrics().widthPixels * p.getInt("size", 50) / 100;
+            lps[0].height = lps[0].width * bitmap.getHeight() / bitmap.getWidth();
+        }
+        java.util.Set<String> apps = p.getStringSet("apps", java.util.Collections.emptySet());
+        String now = host != null ? TouchService.current : usageNow;
+        if (now != null && !apps.isEmpty()
+                && !apps.contains(now) && !now.equals(getPackageName()))
+            for (View v : views) v.setVisibility(View.GONE);
+        for (int i = 0; i < 3; i++) {
+            lps[i].flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | (through ? WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : 0);
+            try { wm.updateViewLayout(views[i], lps[i]); } catch (Exception e) {}
+        }
+    }
+    @Override public int onStartCommand(Intent i, int f, int id) {
+        return START_STICKY; // hệ thống tự dựng lại nếu bị dừng
+    }
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        // Vuốt tắt trong đa nhiệm: hẹn giờ bật lại nếu người dùng chưa bấm "Tắt ảnh nổi"
+        if (getSharedPreferences("p", 0).getBoolean("on", false)) {
+            Intent i = new Intent(this, OverlayService.class);
+            PendingIntent pi = android.os.Build.VERSION.SDK_INT >= 26
+                    ? PendingIntent.getForegroundService(this, 1, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)
+                    : PendingIntent.getService(this, 1, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            getSystemService(AlarmManager.class).set(AlarmManager.ELAPSED_REALTIME,
+                    android.os.SystemClock.elapsedRealtime() + 1000, pi);
+        }
+        super.onTaskRemoved(rootIntent);
+    }
+    @Override public void onDestroy() {
+        instance = null;
+        h.removeCallbacksAndMessages(null);
+        for (View v : views) try { wm.removeView(v); } catch (Exception e) {}
+        super.onDestroy();
+    }
+    @Override public IBinder onBind(Intent i) { return null; }
+}
