@@ -52,20 +52,14 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(48, 48, 48, 48);
         button(root, "← Quay lại", () -> showStart());
-        button(root, "1. Chọn ảnh", () -> {
-            String perm = android.os.Build.VERSION.SDK_INT >= 33
-                    ? "android.permission.READ_MEDIA_IMAGES"
-                    : "android.permission.READ_EXTERNAL_STORAGE";
-            if (checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) pick();
-            else requestPermissions(new String[]{perm}, 3);
-        });
+        button(root, "1. Chọn ảnh", () -> chooseImage());
         button(root, "Chọn ứng dụng được hiện", this::chooseApps);
         field(root, "Giáo", "giao");
         field(root, "Biển", "bien");
         field(root, "Giấy", "giay");
         field(root, "Hạng", "hang");
         field(root, "Hạn", "han");
-        slider(root, "Kích thước", "size", 50);
+        slider(root, "Kích thước ảnh", "size2", 500, 1000, 50);
         slider(root, "Độ rõ", "alpha", 100);
         button(root, "2. Bật ảnh nổi", () -> {
             if (!Settings.canDrawOverlays(this)) {
@@ -142,6 +136,53 @@ public class MainActivity extends Activity {
                 .setItems(names.toArray(new CharSequence[0]),
                         (d, i) -> onActivityResult(1, RESULT_OK, new Intent().setData(uris.get(i))))
                 .show();
+    }
+    // Ảnh nhét sẵn trong ứng dụng (thư mục assets/anh): chọn là dùng, không cần xin quyền
+    private void chooseImage() {
+        final java.util.List<String> names = new java.util.ArrayList<>();
+        try {
+            String[] all = getAssets().list("anh");
+            if (all != null) for (String n : all) {
+                String l = n.toLowerCase();
+                if (l.endsWith(".png") || l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".webp"))
+                    names.add(n);
+            }
+        } catch (IOException e) { /* không có thư mục ảnh */ }
+        if (names.isEmpty()) { chooseFromStorage(); return; }
+        java.util.List<CharSequence> items = new java.util.ArrayList<CharSequence>(names);
+        items.add("Chọn từ bộ nhớ máy…");
+        new android.app.AlertDialog.Builder(this).setTitle("Chọn ảnh")
+                .setItems(items.toArray(new CharSequence[0]), (d, i) -> {
+                    if (i < names.size()) copyAsset(names.get(i)); else chooseFromStorage();
+                }).show();
+    }
+    private void copyAsset(String name) {
+        try (InputStream in = getAssets().open("anh/" + name);
+             OutputStream out = new FileOutputStream(new File(getFilesDir(), "image"))) {
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            toast("Đã chọn ảnh");
+            applyPreset();
+            if (OverlayService.instance != null) OverlayService.instance.reload();
+        } catch (IOException e) { toast("Không đọc được ảnh"); }
+    }
+    private void chooseFromStorage() {
+        String perm = android.os.Build.VERSION.SDK_INT >= 33
+                ? "android.permission.READ_MEDIA_IMAGES"
+                : "android.permission.READ_EXTERNAL_STORAGE";
+        if (checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) pick();
+        else requestPermissions(new String[]{perm}, 3);
+    }
+    // Vị trí và độ rộng ảnh theo ảnh mẫu: góc trên trái (1046,138), rộng 150px trên màn 1280x720
+    private void applyPreset() {
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+        getSharedPreferences("p", 0).edit()
+                .putInt("size2", 117)
+                .putInt("x", Math.round(dm.widthPixels * 1046f / 1280f))
+                .putInt("y", Math.round(dm.heightPixels * 138f / 720f)).apply();
+        if (OverlayService.instance != null) OverlayService.instance.resetPosition();
+        if (editing) showEditor();
     }
     private void pick() {
         try {
@@ -220,17 +261,20 @@ public class MainActivity extends Activity {
         root.addView(btn);
     }
     private void slider(LinearLayout root, String label, String key, int def) {
+        slider(root, label, key, def, 100, 10);
+    }
+    private void slider(LinearLayout root, String label, String key, int def, int max, int min) {
         TextView t = new TextView(this);
         t.setText(label);
         t.setTextSize(20);
         root.addView(t);
         SeekBar s = new SeekBar(this);
-        s.setMax(100);
+        s.setMax(max);
         s.setPadding(40, 32, 40, 32);
         s.setProgress(getSharedPreferences("p", 0).getInt(key, def));
         s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean user) {
-                getSharedPreferences("p", 0).edit().putInt(key, Math.max(value, 10)).apply();
+                getSharedPreferences("p", 0).edit().putInt(key, Math.max(value, min)).apply();
                 if (OverlayService.instance != null) OverlayService.instance.refresh();
             }
             public void onStartTrackingTouch(SeekBar bar) {}
@@ -245,6 +289,7 @@ public class MainActivity extends Activity {
             byte[] buf = new byte[8192];
             for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
             toast("Đã chọn ảnh");
+            applyPreset();
             if (OverlayService.instance != null) OverlayService.instance.reload();
         } catch (IOException e) { toast("Không đọc được ảnh"); }
     }

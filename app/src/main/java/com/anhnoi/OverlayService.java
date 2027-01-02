@@ -127,6 +127,16 @@ public class OverlayService extends Service {
         image.setImageBitmap(bitmap);
         refresh();
     }
+    private int realWidth() {
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+        ((WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
+        return dm.widthPixels;
+    }
+    void resetPosition() {
+        SharedPreferences p = getSharedPreferences("p", 0);
+        lps[0].x = p.getInt("x", 100);
+        lps[0].y = p.getInt("y", 100);
+    }
     void refresh() {
         SharedPreferences p = getSharedPreferences("p", 0);
         boolean lock = p.getBoolean("lock", false);
@@ -156,7 +166,7 @@ public class OverlayService extends Service {
         image.setVisibility(bitmap == null ? View.GONE : View.VISIBLE);
         image.setImageAlpha(p.getInt("alpha", 100) * 255 / 100);
         if (bitmap != null) {
-            lps[0].width = getResources().getDisplayMetrics().widthPixels * p.getInt("size", 50) / 100;
+            lps[0].width = realWidth() * p.getInt("size2", 500) / 1000;
             lps[0].height = lps[0].width * bitmap.getHeight() / bitmap.getWidth();
         }
         java.util.Set<String> apps = p.getStringSet("apps", java.util.Collections.emptySet());
@@ -166,6 +176,8 @@ public class OverlayService extends Service {
             for (View v : views) v.setVisibility(View.GONE);
         for (int i = 0; i < views.length; i++) {
             lps[i].flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                     | (through ? WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : 0);
             try { wm.updateViewLayout(views[i], lps[i]); } catch (Exception e) {}
         }
