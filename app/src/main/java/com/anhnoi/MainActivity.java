@@ -62,6 +62,9 @@ public class MainActivity extends Activity {
         button(root, "Chọn ứng dụng được hiện", this::chooseApps);
         field(root, "Giáo", "giao");
         field(root, "Biển", "bien");
+        field(root, "Giấy", "giay");
+        field(root, "Hạng", "hang");
+        field(root, "Hạn", "han");
         slider(root, "Kích thước", "size", 50);
         slider(root, "Độ rõ", "alpha", 100);
         button(root, "2. Bật ảnh nổi", () -> {
@@ -76,7 +79,10 @@ public class MainActivity extends Activity {
                 }
             } else if (!new File(getFilesDir(), "image").exists()
                     && getSharedPreferences("p", 0).getString("giao", "").isEmpty()
-                    && getSharedPreferences("p", 0).getString("bien", "").isEmpty()) {
+                    && getSharedPreferences("p", 0).getString("bien", "").isEmpty()
+                    && getSharedPreferences("p", 0).getString("giay", "").isEmpty()
+                    && getSharedPreferences("p", 0).getString("hang", "").isEmpty()
+                    && getSharedPreferences("p", 0).getString("han", "").isEmpty()) {
                 toast("Hãy chọn ảnh hoặc nhập chữ trước");
             } else {
                 getSharedPreferences("p", 0).edit().putBoolean("on", true).apply();

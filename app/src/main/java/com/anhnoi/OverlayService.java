@@ -14,11 +14,11 @@ public class OverlayService extends Service {
     static OverlayService instance;
     private WindowManager wm;
     private ImageView image;
-    private TextView giao, bien;
+    private TextView giao, bien, giay, hang, han;
     private Bitmap bitmap;
     private View[] views;
-    private final String[] keys = {"", "g", "b"};
-    private final WindowManager.LayoutParams[] lps = new WindowManager.LayoutParams[3];
+    private final String[] keys = {"", "g", "b", "y", "h", "n"};
+    private final WindowManager.LayoutParams[] lps = new WindowManager.LayoutParams[6];
 
     @Override public void onCreate() {
         super.onCreate();
@@ -37,10 +37,11 @@ public class OverlayService extends Service {
                 .build());
         wm = getSystemService(WindowManager.class);
         image = new ImageView(this);
-        giao = label("sans-serif", 0xFF505050);        // Roboto Regular 400
-        bien = label("sans-serif-medium", 0xFF292929); // Roboto Medium 500
-        views = new View[]{image, giao, bien};
-        for (int i = 0; i < 3; i++) add(i);
+        giao = label("sans-serif", 0xFF202020);        // Roboto Regular 400, #202020
+        bien = label("sans-serif-medium", 0xFF000000); // Roboto Medium 500, #000000
+        giay = value(); hang = value(); han = value();
+        views = new View[]{image, giao, bien, giay, hang, han};
+        for (int i = 0; i < views.length; i++) add(i);
         reload();
         h.post(poll);
     }
@@ -69,9 +70,16 @@ public class OverlayService extends Service {
                     if (last != null && !last.equals(usageNow)) { usageNow = last; refresh(); }
                 }
             } catch (Exception ignored) {}
-            h.postDelayed(this, 1500);
+            h.postDelayed(this, 400);
         }
     };
+    // Roboto Bold 18px, màu #666666 (kiểu số 376 trong ảnh mẫu), không ép in hoa
+    private TextView value() {
+        TextView t = label("sans-serif", 0xFF666666);
+        t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        t.setAllCaps(false);
+        return t;
+    }
     private TextView label(String family, int color) {
         TextView t = new TextView(this);
         t.setTypeface(Typeface.create(family, Typeface.NORMAL));
@@ -132,19 +140,21 @@ public class OverlayService extends Service {
         if (type != lps[0].type) {
             for (View v : views) try { wm.removeViewImmediate(v); } catch (Exception e) {}
             wm = (host != null ? host : this).getSystemService(WindowManager.class);
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < views.length; i++) {
                 lps[i].type = type;
                 lps[i].token = null;
                 try { wm.addView(views[i], lps[i]); } catch (Exception e) {}
             }
         }
-        giao.setText(p.getString("giao", ""));
-        bien.setText(p.getString("bien", ""));
-        giao.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15);
-        bien.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 18);
+        TextView[] tv = {giao, bien, giay, hang, han};
+        String[] tk = {"giao", "bien", "giay", "hang", "han"};
+        int[] px = {18, 26, 18, 18, 18};
+        for (int k = 0; k < tv.length; k++) {
+            tv[k].setText(p.getString(tk[k], ""));
+            tv[k].setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px[k]);
+            tv[k].setVisibility(tv[k].length() == 0 ? View.GONE : View.VISIBLE);
+        }
         image.setVisibility(bitmap == null ? View.GONE : View.VISIBLE);
-        giao.setVisibility(giao.length() == 0 ? View.GONE : View.VISIBLE);
-        bien.setVisibility(bien.length() == 0 ? View.GONE : View.VISIBLE);
         image.setImageAlpha(p.getInt("alpha", 100) * 255 / 100);
         if (bitmap != null) {
             lps[0].width = getResources().getDisplayMetrics().widthPixels * p.getInt("size", 50) / 100;
@@ -155,7 +165,7 @@ public class OverlayService extends Service {
         if (now != null && !apps.isEmpty()
                 && !apps.contains(now) && !now.equals(getPackageName()))
             for (View v : views) v.setVisibility(View.GONE);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < views.length; i++) {
             lps[i].flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     | (through ? WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : 0);
             try { wm.updateViewLayout(views[i], lps[i]); } catch (Exception e) {}
