@@ -52,7 +52,7 @@ public class OverlayService extends Service {
     private final Runnable poll = new Runnable() {
         public void run() {
             try {
-                if (TouchService.instance == null && !getSharedPreferences("p", 0)
+                if ((TouchService.instance == null || TouchService.current == null) && !getSharedPreferences("p", 0)
                         .getStringSet("apps", java.util.Collections.emptySet()).isEmpty()) {
                     android.app.usage.UsageStatsManager u = (android.app.usage.UsageStatsManager)
                             getSystemService(Context.USAGE_STATS_SERVICE);
@@ -77,16 +77,15 @@ public class OverlayService extends Service {
     private TextView value() {
         TextView t = label("sans-serif", 0xFF666666);
         t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        t.setAllCaps(false);
+        ((TightText) t).caps = false;
         return t;
     }
     private TextView label(String family, int color) {
-        TextView t = new TextView(this);
+        TextView t = new TightText(this);
         t.setTypeface(Typeface.create(family, Typeface.NORMAL));
         t.setTextColor(color);
-        t.setBackgroundColor(Color.WHITE);
-        t.setAllCaps(true);
-        t.setPadding(16, 6, 16, 6);
+        t.setBackgroundColor(0xFFFAFAFA);
+        t.setPadding(2, 2, 2, 2);
         return t;
     }
     private void add(int i) {
@@ -161,7 +160,7 @@ public class OverlayService extends Service {
             lps[0].height = lps[0].width * bitmap.getHeight() / bitmap.getWidth();
         }
         java.util.Set<String> apps = p.getStringSet("apps", java.util.Collections.emptySet());
-        String now = host != null ? TouchService.current : usageNow;
+        String now = (host != null && TouchService.current != null) ? TouchService.current : usageNow;
         if (now != null && !apps.isEmpty()
                 && !apps.contains(now) && !now.equals(getPackageName()))
             for (View v : views) v.setVisibility(View.GONE);
