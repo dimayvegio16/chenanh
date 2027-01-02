@@ -37,7 +37,16 @@ public class OverlayService extends Service {
                 .build());
         wm = getSystemService(WindowManager.class);
         image = new ImageView(this);
-        giao = label("sans-serif", 0xFF202020);        // Roboto Regular 400, #202020
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        image.setOutlineProvider(new ViewOutlineProvider() { // bo góc nhẹ 4px như ảnh mẫu
+            @Override public void getOutline(View v, Outline o) {
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), 4);
+            }
+        });
+        image.setClipToOutline(true);
+        giao = label("sans-serif", 0xFF202020);
+        giao.setTypeface(Typeface.create("sans-serif", Typeface.BOLD)); // Roboto Bold
+        giao.setPadding(15, 2, 15, 2); // nền rộng thêm 13px mỗi bên        // Roboto Regular 400, #202020
         bien = label("sans-serif-medium", 0xFF000000); // Roboto Medium 500, #000000
         giay = value(); hang = value(); han = value();
         views = new View[]{image, giao, bien, giay, hang, han};
@@ -157,7 +166,7 @@ public class OverlayService extends Service {
         }
         TextView[] tv = {giao, bien, giay, hang, han};
         String[] tk = {"giao", "bien", "giay", "hang", "han"};
-        int[] px = {18, 26, 18, 18, 18};
+        int[] px = {19, 28, 18, 18, 18};
         for (int k = 0; k < tv.length; k++) {
             tv[k].setText(p.getString(tk[k], ""));
             tv[k].setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px[k]);
@@ -167,7 +176,7 @@ public class OverlayService extends Service {
         image.setImageAlpha(p.getInt("alpha", 100) * 255 / 100);
         if (bitmap != null) {
             lps[0].width = realWidth() * p.getInt("size2", 500) / 1000;
-            lps[0].height = lps[0].width * bitmap.getHeight() / bitmap.getWidth();
+            lps[0].height = lps[0].width * bitmap.getHeight() / bitmap.getWidth() + 2; // dài thêm 2px ở đáy
         }
         java.util.Set<String> apps = p.getStringSet("apps", java.util.Collections.emptySet());
         String now = (host != null && TouchService.current != null) ? TouchService.current : usageNow;
