@@ -17,8 +17,8 @@ public class OverlayService extends Service {
     private TextView giao, bien, giay, hang, han;
     private Bitmap bitmap;
     private View[] views;
-    private final String[] keys = {"", "g", "b", "y", "h", "n"};
-    private final WindowManager.LayoutParams[] lps = new WindowManager.LayoutParams[6];
+    private final String[] keys = {"", "g", "b", "y", "h", "n", "p"};
+    private final WindowManager.LayoutParams[] lps = new WindowManager.LayoutParams[7];
 
     @Override public void onCreate() {
         super.onCreate();
@@ -45,11 +45,10 @@ public class OverlayService extends Service {
         });
         image.setClipToOutline(true);
         giao = label("sans-serif", 0xFF202020);
-        giao.setTypeface(Typeface.create("sans-serif", Typeface.BOLD)); // Roboto Bold
         giao.setPadding(15, 2, 15, 2); // nền rộng thêm 13px mỗi bên        // Roboto Regular 400, #202020
         bien = label("sans-serif-medium", 0xFF000000); // Roboto Medium 500, #000000
         giay = value(); hang = value(); han = value();
-        views = new View[]{image, giao, bien, giay, hang, han};
+        views = new View[]{image, giao, bien, giay, hang, han, buildPad()};
         for (int i = 0; i < views.length; i++) add(i);
         reload();
         h.post(poll);
@@ -107,6 +106,11 @@ public class OverlayService extends Service {
         lp.x = p.getInt(keys[i] + "x", 100);
         lp.y = p.getInt(keys[i] + "y", 100 + i * 100);
         lps[i] = lp;
+        if (i == 6) { // bàn phím chỉnh vị trí: nằm giữa màn hình, không kéo thả
+            lp.gravity = Gravity.CENTER; lp.x = 0; lp.y = 0;
+            try { wm.addView(views[i], lp); } catch (Exception e) { /* chưa có quyền hiển thị */ }
+            return;
+        }
         views[i].setOnTouchListener(new View.OnTouchListener() {
             float dx, dy;
             public boolean onTouch(View v, MotionEvent e) {
@@ -141,6 +145,76 @@ public class OverlayService extends Service {
         ((WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
         return dm.widthPixels;
     }
+    // ---- Bàn phím chỉnh vị trí (mờ, giữa màn hình) ----
+    private PadKey padCenter;
+    private Runnable repeatTask;
+    private View buildPad() {
+        float d = getResources().getDisplayMetrics().density;
+        int key = Math.max(56, Math.round(48 * d)), gap = 6;
+        padCenter = new PadKey(this, -1);
+        padCenter.setOnClickListener(v -> cycleTarget());
+        android.widget.LinearLayout col = new android.widget.LinearLayout(this);
+        col.setOrientation(android.widget.LinearLayout.VERTICAL);
+        col.setAlpha(0.6f);
+        View[][] rows = {
+                {new View(this), hold(0, 0, -1), new View(this)},
+                {hold(3, -1, 0), padCenter, hold(1, 1, 0)},
+                {new View(this), hold(2, 0, 1), new View(this)}};
+        for (View[] rw : rows) {
+            android.widget.LinearLayout line = new android.widget.LinearLayout(this);
+            for (View v : rw) {
+                android.widget.LinearLayout.LayoutParams lp =
+                        new android.widget.LinearLayout.LayoutParams(key, key);
+                lp.setMargins(gap / 2, gap / 2, gap / 2, gap / 2);
+                line.addView(v, lp);
+            }
+            col.addView(line);
+        }
+        return col;
+    }
+    private PadKey hold(int dir, final int dx, final int dy) {
+        PadKey k = new PadKey(this, dir);
+        k.setOnTouchListener((v, e) -> {
+            int a = e.getAction();
+            if (a == MotionEvent.ACTION_DOWN) {
+                v.setPressed(true);
+                nudge(dx, dy);
+                repeatTask = new Runnable() {
+                    public void run() { nudge(dx, dy); h.postDelayed(this, 70); }
+                };
+                h.postDelayed(repeatTask, 400); // giữ phím thì chạy liên tục
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                v.setPressed(false);
+                if (repeatTask != null) h.removeCallbacks(repeatTask);
+            }
+            return true;
+        });
+        return k;
+    }
+    private void nudge(int dx, int dy) {
+        SharedPreferences p = getSharedPreferences("p", 0);
+        int step = Math.max(1, p.getInt("step", 1));
+        int i = p.getInt("padTarget", 0) % 6;
+        lps[i].x += dx * step;
+        lps[i].y += dy * step;
+        try { wm.updateViewLayout(views[i], lps[i]); } catch (Exception e) {}
+        p.edit().putInt(keys[i] + "x", lps[i].x).putInt(keys[i] + "y", lps[i].y).apply();
+    }
+    private void cycleTarget() {
+        SharedPreferences p = getSharedPreferences("p", 0);
+        int cur = p.getInt("padTarget", 0) % 6;
+        for (int k = 1; k <= 6; k++) {
+            int i = (cur + k) % 6;
+            if (views[i].getVisibility() == View.VISIBLE) { cur = i; break; }
+        }
+        p.edit().putInt("padTarget", cur).apply();
+        updatePadLabel();
+    }
+    private void updatePadLabel() {
+        String[] n = {"Ảnh", "Giáo", "Biển", "Giấy", "Hạng", "Hạn"};
+        padCenter.label = n[getSharedPreferences("p", 0).getInt("padTarget", 0) % 6];
+        padCenter.invalidate();
+    }
     void resetPosition() {
         SharedPreferences p = getSharedPreferences("p", 0);
         lps[0].x = p.getInt("x", 100);
@@ -173,9 +247,11 @@ public class OverlayService extends Service {
             tv[k].setVisibility(tv[k].length() == 0 ? View.GONE : View.VISIBLE);
         }
         image.setVisibility(bitmap == null ? View.GONE : View.VISIBLE);
+        views[6].setVisibility(!lock && p.getBoolean("pad", true) ? View.VISIBLE : View.GONE);
+        updatePadLabel();
         image.setImageAlpha(p.getInt("alpha", 100) * 255 / 100);
         if (bitmap != null) {
-            lps[0].width = realWidth() * p.getInt("size2", 500) / 1000;
+            lps[0].width = realWidth() * p.getInt("size2", 500) / 1000 + 2; // rộng thêm 2px sang phải
             lps[0].height = lps[0].width * bitmap.getHeight() / bitmap.getWidth() + 2; // dài thêm 2px ở đáy
         }
         java.util.Set<String> apps = p.getStringSet("apps", java.util.Collections.emptySet());

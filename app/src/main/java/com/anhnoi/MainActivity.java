@@ -60,6 +60,17 @@ public class MainActivity extends Activity {
         field(root, "Hạng", "hang");
         field(root, "Hạn", "han");
         slider(root, "Kích thước ảnh", "size2", 500, 1000, 50);
+        numberField(root, "Bước di chuyển của bàn phím (px)", "step", 1);
+        Switch pad = new Switch(this);
+        pad.setText("Hiện bàn phím chỉnh vị trí");
+        pad.setTextSize(22);
+        pad.setMinHeight(120);
+        pad.setChecked(getSharedPreferences("p", 0).getBoolean("pad", true));
+        pad.setOnCheckedChangeListener((v, on) -> {
+            getSharedPreferences("p", 0).edit().putBoolean("pad", on).apply();
+            if (OverlayService.instance != null) OverlayService.instance.refresh();
+        });
+        root.addView(pad);
         slider(root, "Độ rõ", "alpha", 100);
         button(root, "2. Bật ảnh nổi", () -> {
             if (!Settings.canDrawOverlays(this)) {
@@ -199,6 +210,27 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         // Bị từ chối vẫn mở trình chọn ảnh của hệ thống
         if (req == 3) pick();
+    }
+    private void numberField(LinearLayout root, String label, String key, int def) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(20);
+        root.addView(t);
+        EditText e = new EditText(this);
+        e.setTextSize(22);
+        e.setSingleLine();
+        e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        e.setText(String.valueOf(getSharedPreferences("p", 0).getInt(key, def)));
+        e.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable s) {
+                int v = def;
+                try { v = Math.max(1, Integer.parseInt(s.toString())); } catch (Exception x) {}
+                getSharedPreferences("p", 0).edit().putInt(key, v).apply();
+            }
+        });
+        root.addView(e);
     }
     private void field(LinearLayout root, String label, String key) {
         EditText e = new EditText(this);
