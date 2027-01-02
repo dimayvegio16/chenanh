@@ -18,6 +18,11 @@ public class TouchService extends AccessibilityService {
         instance = this;
         cache.clear(); ime = null; homes = null;
         if (OverlayService.instance != null) OverlayService.instance.refresh();
+        else if (getSharedPreferences("p", 0).getBoolean("on", false)
+                && android.provider.Settings.canDrawOverlays(this)) {
+            // Bị diệt trong đa nhiệm hoặc vừa khởi động máy: dựng lại ảnh nổi
+            try { MainActivity.start(this); } catch (Exception e) { /* ROM chặn */ }
+        }
     }
     @Override public boolean onUnbind(Intent i) {
         instance = null;

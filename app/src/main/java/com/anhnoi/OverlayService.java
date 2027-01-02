@@ -44,7 +44,7 @@ public class OverlayService extends Service {
             }
         });
         image.setClipToOutline(true);
-        giao = label("sans-serif", 0xFF202020);
+        giao = label("sans-serif-medium", 0xFF202020); // Roboto Medium 500
         giao.setPadding(15, 2, 15, 2); // nền rộng thêm 13px mỗi bên        // Roboto Regular 400, #202020
         bien = label("sans-serif-medium", 0xFF000000); // Roboto Medium 500, #000000
         giay = value(); hang = value(); han = value();
@@ -226,12 +226,13 @@ public class OverlayService extends Service {
         TouchService host = TouchService.instance;
         // Android 12+: chỉ cửa sổ trợ năng mới chạm xuyên được khi ảnh rõ 100%
         boolean through = lock && (android.os.Build.VERSION.SDK_INT < 31 || host != null);
-        int type = host != null ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        boolean needA11y = lock && host != null && android.os.Build.VERSION.SDK_INT >= 31;
+        int type = needA11y ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
                 : android.os.Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
         if (type != lps[0].type) {
             for (View v : views) try { wm.removeViewImmediate(v); } catch (Exception e) {}
-            wm = (host != null ? host : this).getSystemService(WindowManager.class);
+            wm = (needA11y ? host : this).getSystemService(WindowManager.class);
             for (int i = 0; i < views.length; i++) {
                 lps[i].type = type;
                 lps[i].token = null;
@@ -240,7 +241,7 @@ public class OverlayService extends Service {
         }
         TextView[] tv = {giao, bien, giay, hang, han};
         String[] tk = {"giao", "bien", "giay", "hang", "han"};
-        int[] px = {19, 28, 18, 18, 18};
+        int[] px = {18, 28, 18, 18, 18};
         for (int k = 0; k < tv.length; k++) {
             tv[k].setText(p.getString(tk[k], ""));
             tv[k].setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px[k]);
