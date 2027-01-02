@@ -30,10 +30,15 @@ public class OverlayService extends Service {
             n = new Notification.Builder(this, "o");
         } else n = new Notification.Builder(this);
         startForeground(1, n
-                .setSmallIcon(android.R.drawable.ic_menu_gallery)
-                .setContentTitle("Chỉnh Mạng đang bật")
+                .setSmallIcon(statIcon())
+                .setContentTitle("Chỉnh Mạng đang chạy")
+                .setContentText("Chạm để mở ứng dụng")
+                .setOngoing(true)
+                .setShowWhen(false)
                 .setContentIntent(PendingIntent.getActivity(this, 0,
-                        new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                        new Intent(this, MainActivity.class)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
                 .build());
         wm = getSystemService(WindowManager.class);
         image = new ImageView(this);
@@ -103,8 +108,16 @@ public class OverlayService extends Service {
                         : WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
-        lp.x = p.getInt(keys[i] + "x", 100);
-        lp.y = p.getInt(keys[i] + "y", 100 + i * 100);
+        // Vị trí mặc định (góc trên trái của nền chữ, trên màn 1280x720) trùng chữ gốc:
+        // Giáo = tên, Giấy = số 376, Hạn = ngày hết hạn. Đã trừ phần viền của nền chữ.
+        int dx = 100, dy = 100 + i * 100;
+        float[][] def = {null, {1045, 333}, null, {50, 693}, null, {250, 693}};
+        if (i < def.length && def[i] != null) {
+            dx = Math.round(realWidth() * def[i][0] / 1280f);
+            dy = Math.round(realHeight() * def[i][1] / 720f);
+        }
+        lp.x = p.getInt(keys[i] + "x", dx);
+        lp.y = p.getInt(keys[i] + "y", dy);
         lps[i] = lp;
         if (i == 6) { // bàn phím chỉnh vị trí: nằm giữa màn hình, không kéo thả
             lp.gravity = Gravity.CENTER; lp.x = 0; lp.y = 0;
@@ -139,6 +152,11 @@ public class OverlayService extends Service {
         bitmap = BitmapFactory.decodeFile(path, o);
         image.setImageBitmap(bitmap);
         refresh();
+    }
+    private int realHeight() {
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+        ((WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
+        return dm.heightPixels;
     }
     private int realWidth() {
         android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
@@ -267,6 +285,10 @@ public class OverlayService extends Service {
                     | (through ? WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : 0);
             try { wm.updateViewLayout(views[i], lps[i]); } catch (Exception e) {}
         }
+    }
+    private int statIcon() {
+        int id = getResources().getIdentifier("ic_stat", "drawable", getPackageName());
+        return id != 0 ? id : android.R.drawable.ic_menu_gallery;
     }
     @Override public int onStartCommand(Intent i, int f, int id) {
         return START_STICKY; // hệ thống tự dựng lại nếu bị dừng

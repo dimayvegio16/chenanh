@@ -16,6 +16,15 @@ public class MainActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 33)
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
     }
+    private static final String CODE_HASH = "43245a31bf0c4a0fd509ded3ac6ff9bf8fc8e0171423189e63f3e41f2394f8cd";
+    private boolean checkCode(String s) {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(s.trim().getBytes("UTF-8"));
+            StringBuilder b = new StringBuilder();
+            for (byte x : d) b.append(String.format("%02x", x));
+            return b.toString().equals(CODE_HASH);
+        } catch (Exception e) { return false; }
+    }
     private void showStart() {
         editing = false;
         LinearLayout root = new LinearLayout(this);
@@ -28,7 +37,24 @@ public class MainActivity extends Activity {
         title.setGravity(android.view.Gravity.CENTER);
         title.setPadding(0, 0, 0, 64);
         root.addView(title);
-        button(root, "Chọn mạng", () -> showEditor());
+        final EditText code = new EditText(this);
+        code.setHint("Mã kích hoạt");
+        code.setTextSize(28);
+        code.setGravity(android.view.Gravity.CENTER);
+        code.setSingleLine();
+        code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        if (!getSharedPreferences("p", 0).getBoolean("act", false)) root.addView(code);
+        button(root, "Chọn mạng", () -> {
+            if (getSharedPreferences("p", 0).getBoolean("act", false)) { showEditor(); return; }
+            if (checkCode(code.getText().toString())) {
+                getSharedPreferences("p", 0).edit().putBoolean("act", true).apply();
+                toast("Đã kích hoạt");
+                showEditor();
+            } else {
+                toast("Mã kích hoạt sai");
+                code.setText("");
+            }
+        });
         button(root, "Tắt mạng", () -> {
             getSharedPreferences("p", 0).edit().putBoolean("on", false).apply();
             stopService(new Intent(this, OverlayService.class));
@@ -92,6 +118,12 @@ public class MainActivity extends Activity {
             } else {
                 getSharedPreferences("p", 0).edit().putBoolean("on", true).apply();
                 start(this);
+                if (android.os.Build.VERSION.SDK_INT >= 26
+                        && !getSystemService(android.app.NotificationManager.class).areNotificationsEnabled()) {
+                    toast("Hãy bật thông báo cho Chỉnh Mạng để hiện trên thanh thông báo");
+                    try { startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); } catch (Exception e) {}
+                }
                 android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
                 if (!pm.isIgnoringBatteryOptimizations(getPackageName())) {
                     try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
